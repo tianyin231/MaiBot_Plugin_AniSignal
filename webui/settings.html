@@ -459,7 +459,9 @@ body {
       },
       interaction: {
         tools: ["digest", "news", "products", "trending", "calendar", "codes", "revisions"],
+        prefer_anisignal: false,
         chat_controls: false,
+        chat_push_enabled: false,
         manager_ids: [],
         reminders_enabled: false,
         activities_enabled: false,
@@ -1165,6 +1167,8 @@ body {
   function renderInterTab(t) {
     const inter = t.interaction;
     const cat = S.data.catalog || {};
+    const group = (t.umo || "").split(":")[1] === "GroupMessage";
+    const canSetPush = group && cat.chat_push_available;
     return h("div", {},
       h("div", { class: "as-field" },
         h("label", { class: "as-label" }, "开放的查询工具"),
@@ -1181,11 +1185,23 @@ body {
       ),
       h("div", { class: "as-check-row" },
         h("label", {},
+          h("input", { type: "checkbox", checked: inter.prefer_anisignal, onChange: (e) => { inter.prefer_anisignal = e.target.checked; render(); } }),
+          "融入日常聊天：优先查询 AniSignal（原格式直发、默认不带链接，未收录再联网搜索）"
+        )
+      ),
+      h("div", { class: "as-check-row" },
+        h("label", {},
           h("input", { type: "checkbox", checked: inter.chat_controls, onChange: (e) => { inter.chat_controls = e.target.checked; render(); } }),
           "允许在聊天中通过自然语言修改订阅"
         )
       ),
-      inter.chat_controls && h("div", { class: "as-field" },
+      canSetPush && h("div", { class: "as-check-row" },
+        h("label", {},
+          h("input", { type: "checkbox", checked: inter.chat_push_enabled, onChange: (e) => { inter.chat_push_enabled = e.target.checked; render(); } }),
+          "允许授权管理者 @ 机器人向本群主动推送"
+        )
+      ),
+      group && (inter.chat_controls || (canSetPush && inter.chat_push_enabled)) && h("div", { class: "as-field" },
         h("label", { class: "as-label" }, "群管理用户标识（逗号分隔，发送 /情报会话 获取）"),
         h("input", {
           class: "as-input mono",

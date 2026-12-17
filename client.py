@@ -109,14 +109,27 @@ class AniSignalClient:
         actor_id: str,
         tool: str,
         query_text: str = "",
+        *,
+        scope: str = "subscribed",
+        limit: int | None = None,
     ) -> tuple[dict[str, Any], bool]:
         session = self._require_session()
         try:
             url = normalize_base_url(base_url) + "/api/bot/query"
+            body: dict[str, Any] = {
+                "umo": umo,
+                "actor_id": actor_id,
+                "tool": tool,
+                "query": query_text.strip()[:100],
+            }
+            if scope != "subscribed":
+                body["scope"] = scope
+            if limit is not None:
+                body["limit"] = max(1, min(8, int(limit)))
             async with session.post(
                 url,
                 headers={"X-Bot-Key": str(tools_key or "")},
-                json={"umo": umo, "actor_id": actor_id, "tool": tool, "query": query_text.strip()[:100]},
+                json=body,
                 timeout=aiohttp.ClientTimeout(total=40),
                 allow_redirects=False,
             ) as response:

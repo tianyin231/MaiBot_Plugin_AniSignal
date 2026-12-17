@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 
-VERSION = "1.15.4"
+VERSION = "1.18.1"
 PLUGIN_ID = "tianyin231.anisignal"
 UMO_PATTERN = re.compile(r"^[^:\s]+:(FriendMessage|GroupMessage):[^:\s]+$")
 TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -191,7 +191,9 @@ def default_target(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
         },
         "interaction": {
             "tools": [item["id"] for item in QUERY_TOOLS],
+            "prefer_anisignal": False,
             "chat_controls": False,
+            "chat_push_enabled": False,
             "manager_ids": [],
             "reminders_enabled": False,
             "activities_enabled": False,
@@ -331,6 +333,7 @@ def build_catalog_view(catalog: dict[str, Any] | None) -> dict[str, Any]:
         sources.append({"value": f"feed:{feed['id']}", "label": feed["label"]})
 
     return {
+        "chat_push_available": supports_feature(raw_catalog, "chat_push"),
         "communities": present_communities,
         "channel_groups": groups,
         "custom_feeds": custom_feeds,
@@ -339,6 +342,11 @@ def build_catalog_view(catalog: dict[str, Any] | None) -> dict[str, Any]:
         "tools": QUERY_TOOLS,
         "calendar_kinds": CALENDAR_KINDS,
     }
+
+
+def supports_feature(catalog: dict[str, Any], feature: str) -> bool:
+    features = catalog.get("features")
+    return isinstance(features, dict) and features.get(feature) is True
 
 
 def _coerce_int(value: Any, default: int, low: int, high: int | None, label: str, errors: list[str]) -> int:
@@ -474,7 +482,13 @@ def normalize_view_target(raw: Any, index: int) -> tuple[dict[str, Any], list[st
         inter["tools"] = [t for t in _unique_strings(tools_raw) if t in TOOL_IDS]
     else:
         errors.append(f"{label}·允许工具应为列表")
+    inter["prefer_anisignal"] = _coerce_bool(
+        raw_inter.get("prefer_anisignal"), False, f"{label}·优先查询 AniSignal", errors
+    )
     inter["chat_controls"] = _coerce_bool(raw_inter.get("chat_controls"), False, f"{label}·允许聊天修改订阅", errors)
+    inter["chat_push_enabled"] = ":GroupMessage:" in umo and _coerce_bool(
+        raw_inter.get("chat_push_enabled"), False, f"{label}·允许聊天主动推送", errors,
+    )
     managers = _unique_strings(raw_inter.get("manager_ids"))
     if len(managers) > 20:
         errors.append(f"{label}的管理用户最多 20 个")
@@ -632,6 +646,7 @@ def to_plugin_target(server_target: dict[str, Any]) -> dict[str, Any]:
     for key in ("chat_controls", "reminders_enabled", "activities_enabled"):
         if key in raw:
             inter[key] = bool(raw[key])
+    inter["chat_push_enabled"] = ":GroupMessage:" in target["umo"] and raw.get("chat_push_enabled") is True
     inter["manager_ids"] = _unique_strings(raw.get("manager_ids") or [])
     return target
 
@@ -679,6 +694,7 @@ def to_server_target(target: dict[str, Any]) -> dict[str, Any]:
         "max_images": max(1, min(9, int(noti.get("max_images", 1)))),
         "tools": _unique_strings(inter.get("tools") if inter.get("tools") is not None else [item["id"] for item in QUERY_TOOLS]),
         "chat_controls": bool(inter.get("chat_controls", False)),
+        "chat_push_enabled": ":GroupMessage:" in str(target.get("umo") or "") and inter.get("chat_push_enabled") is True,
         "manager_ids": _unique_strings(inter.get("manager_ids") or []),
         "reminders_enabled": bool(inter.get("reminders_enabled", False)),
         "activities_enabled": bool(inter.get("activities_enabled", False)),
